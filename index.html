@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pocket Booth</title>
+<meta name="claude:search" content="An online photobooth. Take or add photos, pick a theme, edit them, make a photostrip with stickers and a caption, add music, and save it as an image or video.">
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff3f7;--card:#fff;--ink:#44213f;--a:#c2306b;--line:#efc9da;box-sizing:border-box;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#21121f;--card:#32202f;--ink:#fde8f1;--a:#ff8fbb;--line:#5a3a52}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#21121f;--card:#32202f;--ink:#fde8f1;--a:#ff8fbb;--line:#5a3a52}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.5 Quicksand,system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));align-items:start}
+header{grid-column:1/-1;text-align:center}h1{font:400 clamp(2.4rem,9vw,4rem)/1.2 Shrikhand,cursive;color:var(--a);margin:0}
+h2{font-size:1.05rem;margin:0 0 8px}section{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px;margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+button,select,input[type=text],.file{font:700 14px Quicksand,sans-serif;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:99px;padding:9px 14px;cursor:pointer}
+button[aria-pressed=true],.main{background:var(--a);border-color:var(--a);color:var(--bg)}button:disabled{opacity:.4}
+:focus-visible,.file:focus-within{outline:3px solid var(--a);outline-offset:2px}
+.file input{position:absolute;opacity:0;width:1px}
+#stage{position:relative;aspect-ratio:4/3;background:#2a1527;color:#fff;border-radius:16px;overflow:hidden;display:grid;place-items:center;text-align:center}
+video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#count{position:relative;font:6rem Shrikhand,cursive;text-shadow:0 2px 12px #000}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}#flash.on{animation:f .5s}@keyframes f{0%{opacity:1}}
+#thumbs img{width:72px;border-radius:8px;border:3px solid transparent}#thumbs button{padding:0;border-radius:11px}
+#strip{display:block;max-width:100%;max-height:75vh;margin:auto;box-shadow:0 10px 30px #0004;rotate:-1deg}
+label.s{display:grid;grid-template-columns:90px 1fr;align-items:center}input[type=range]{accent-color:var(--a);width:100%}
+</style></head><body><main>
+<header><h1>Pocket Booth</h1><p>Pick a theme, strike a pose, keep the strip. Your photos stay on your device.</p></header>
+<div>
+<section><h2>Theme</h2><div class="row" id="themes"></div></section>
+<section><h2>Camera</h2>
+<div id="stage"><video id="video" playsinline muted></video><p id="msg" role="status" style="position:relative;padding:16px">Press “Start camera” and allow access. No camera? Add photos instead.</p><div id="count" aria-live="assertive"></div><div id="flash"></div></div>
+<div class="row"><button id="start" class="main">Start camera</button><button id="flip">Flip camera</button>
+<select id="timer" aria-label="Countdown"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select>
+<select id="shots" aria-label="Photos per strip"><option>2</option><option selected>3</option><option>4</option></select></div>
+<div class="row"><button id="snap" class="main" disabled>Take photos</button><label class="file">Add photos<input id="add" type="file" accept="image/*" multiple></label><button id="clear">Start over</button></div>
+<div class="row" id="thumbs">No photos yet.</div></section>
+<section><h2>Edit photos</h2><div class="row" id="filters"></div><div id="sliders"></div>
+<div class="row"><button id="mirror">Mirror</button><button id="rotate">Rotate</button><button id="undo">Undo</button><button id="redo">Redo</button></div></section>
+</div><div>
+<section><h2>Your strip</h2><canvas id="strip"></canvas>
+<div class="row"><input type="text" id="caption" maxlength="28" placeholder="Add a caption" aria-label="Caption"><button id="date" aria-pressed="true">Date</button><button id="deco" aria-pressed="true">Stickers</button></div>
+<div class="row"><label>Background <input type="color" id="color"></label><label>Spacing <input type="range" id="gap" min="12" max="80" value="36"></label></div></section>
+<section><h2>Music</h2><div class="row"><select id="track" aria-label="Track"><option value="0">Daydream (original loop)</option><option value="1">Sweetheart (original loop)</option><option value="2">Sunny day (original loop)</option></select><button id="play">Play</button></div>
+<label class="s">Volume<input type="range" id="vol" min="0" max="1" step=".05" value=".6"></label>
+<label class="file">Use my own audio<input id="own" type="file" accept="audio/*"></label></section>
+<section><h2>Save</h2><div class="row"><button class="main" data-save="png">Strip PNG</button><button data-save="jpg">Strip JPEG</button><button data-save="story">Story 9:16</button><button data-save="photos">Single photos</button><button data-save="video">Slideshow video</button></div><p id="note" role="status">The strip above is your preview.</p></section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id),el=(t,p)=>Object.assign(document.createElement(t),p);
+// name, background, ink, stickers
+const THEMES=[['Pink romantic','#ffc2d6','#7a1840','💗🌹'],['Vintage booth','#e8dcc0','#3d2b1f','✦❦'],['Y2K','#b9a7ff','#24105c','⭐🦋'],['Korean booth','#cfe8ff','#1d3b63','🧸🎀'],['Minimalist','#ffffff','#111111',''],['Dreamy pastel','#eadcff','#4b2e73','☁️🌙'],['Couple memories','#8e1f45','#ffe9ef','💞💌'],['Best friends','#ffe58a','#5b2a00','🌼✌️'],['Retro film','#1b1b1d','#ffb24a','🎞️★']];
+const FILTERS={Original:{},Soft:{b:8,c:-10,s:-8},Vintage:{p:55,c:-8},Grayscale:{g:100},'B&W':{g:100,c:35},Vivid:{s:35,c:10}};
+const base={b:0,c:0,s:0,g:0,p:0,z:1,x:0,m:false,r:0,f:'Original'};
+let photos=[],theme=0,edit={...base},past=[],future=[],stream,facing='user',busy=false,downloads=null;
+window.claude?.use('downloads').then(d=>downloads=d);
+const say=t=>$('note').textContent=t;
+
+// Pixel maths instead of ctx.filter, which Safari lacks
+function process(src){
+  const turn=edit.r%2,w=960,h=720,cv=el('canvas',{width:w,height:h}),x=cv.getContext('2d',{willReadFrequently:true});
+  x.translate(w/2,h/2);x.rotate(edit.r*Math.PI/2);if(edit.m)x.scale(-1,1);
+  const tw=turn?h:w,th=turn?w:h,k=Math.max(tw/src.width,th/src.height)*edit.z;
+  const spare=Math.max(0,src.width*k-tw)/2;
+  x.drawImage(src,-src.width*k/2+spare*edit.x/100,-src.height*k/2,src.width*k,src.height*k);
+  const im=x.getImageData(0,0,w,h),d=im.data,c=1+edit.c/100,s=(1+edit.s/100)*(1-edit.g/100),p=edit.p/100,b=edit.b*1.6;
+  for(let i=0;i<d.length;i+=4){
+    let r=d[i],g=d[i+1],u=d[i+2];const l=.299*r+.587*g+.114*u;
+    r=l+(r-l)*s;g=l+(g-l)*s;u=l+(u-l)*s;
+    r+=(l*1.15+20-r)*p;g+=(l+8-g)*p;u+=(l*.8-u)*p;
+    d[i]=(r-128)*c+128+b;d[i+1]=(g-128)*c+128+b;d[i+2]=(u-128)*c+128+b;
+  }
+  x.putImageData(im,0,0);return cv;
+}
+let done=[];
+function refresh(){done=photos.map(process);thumbs();draw()}
+function draw(){
+  const [name,,ink,st]=THEMES[theme],n=+$('shots').value,g=+$('gap').value,cv=$('strip'),x=cv.getContext('2d');
+  cv.width=960+g*2;cv.height=g+n*(720+g)+180;
+  x.fillStyle=$('color').value;x.fillRect(0,0,cv.width,cv.height);
+  for(let i=0;i<n;i++){const y=g+i*(720+g);
+    x.fillStyle='#fff8';x.fillRect(g,y,960,720);
+    if(done[i])x.drawImage(done[i],g,y);
+    x.strokeStyle=ink;x.lineWidth=4;x.strokeRect(g,y,960,720);
+    if($('deco').ariaPressed==='true'&&st){const a=[...new Intl.Segmenter().segment(st)].map(o=>o.segment);x.font='76px serif';x.fillStyle=ink;x.textAlign='center';x.fillText(a[0],i%2?g+948:g+12,y+54);x.fillText(a[1]||a[0],i%2?g+12:g+948,y+730)}
+  }
+  x.fillStyle=ink;x.textAlign='center';x.font='64px Shrikhand,cursive';x.fillText($('caption').value||name,cv.width/2,cv.height-95,960);
+  if($('date').ariaPressed==='true'){x.font='700 36px Quicksand,sans-serif';x.fillText(new Date().toLocaleDateString(),cv.width/2,cv.height-38)}
+}
+function thumbs(){
+  const box=$('thumbs');box.textContent=done.length?'Tap a photo to remove it: ':'No photos yet.';
+  done.forEach((c,i)=>{const b=el('button',{ariaLabel:'Remove photo '+(i+1),onclick:()=>{photos.splice(i,1);refresh()}});b.append(el('img',{src:c.toDataURL('image/jpeg',.6),alt:''}));box.append(b)});
+}
+function change(patch){past.push(edit);future=[];edit={...edit,...patch};sync()}
+function sync(){
+  for(const i of $('sliders').querySelectorAll('input'))i.value=edit[i.dataset.k];
+  [...$('filters').children].forEach(b=>b.ariaPressed=b.textContent===edit.f);
+  $('undo').disabled=!past.length;$('redo').disabled=!future.length;refresh();
+}
+function setTheme(i){theme=i;$('color').value=THEMES[i][1];[...$('themes').children].forEach((b,j)=>b.ariaPressed=i===j);draw()}
+THEMES.forEach((t,i)=>$('themes').append(el('button',{textContent:t[0],onclick:()=>setTheme(i)})));
+Object.entries(FILTERS).forEach(([f,v])=>$('filters').append(el('button',{textContent:f,onclick:()=>change({b:0,c:0,s:0,g:0,p:0,...v,f})})));
+[['b','Brightness',-50,50],['c','Contrast',-50,50],['s','Saturation',-100,100],['z','Crop zoom',1,2.5],['x','Crop position',-100,100]].forEach(([k,n,min,max])=>{
+  const l=el('label',{className:'s',textContent:n}),i=el('input',{type:'range',min,max,step:k==='z'?.05:1});i.dataset.k=k;i.onchange=()=>change({[k]:+i.value});l.append(i);$('sliders').append(l)});
+$('mirror').onclick=()=>change({m:!edit.m});$('rotate').onclick=()=>change({r:(edit.r+1)%4});
+$('undo').onclick=()=>{future.push(edit);edit=past.pop();sync()};$('redo').onclick=()=>{past.push(edit);edit=future.pop();sync()};
+['caption','color','gap','shots'].forEach(i=>$(i).oninput=draw);
+['date','deco'].forEach(i=>$(i).onclick=e=>{e.target.ariaPressed=e.target.ariaPressed!=='true';draw()});
+
+async function startCamera(){
+  stopCamera();$('msg').textContent='Waiting for camera permission…';
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1440},height:{ideal:1080}}});
+    const v=$('video');v.srcObject=stream;v.style.transform=facing==='user'?'scaleX(-1)':'';await v.play();
+    $('msg').textContent='';$('snap').disabled=false;$('start').textContent='Stop camera';
+  }catch(e){stopCamera();$('msg').textContent=e.name==='NotAllowedError'?'Camera access is blocked or unavailable in this view. Allow it in your browser settings, open this page in Safari or Chrome, or use Add photos.':e.name==='NotFoundError'?'No camera found. Use Add photos instead.':'The camera could not start. Close other apps using it, or use Add photos.'}
+}
+function stopCamera(){stream?.getTracks().forEach(t=>t.stop());stream=null;$('video').srcObject=null;$('snap').disabled=true;$('start').textContent='Start camera';$('msg').textContent='Camera is off.'}
+$('start').onclick=()=>stream?stopCamera():startCamera();
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';if(stream)startCamera()};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+$('snap').onclick=async()=>{
+  if(busy)return;busy=true;$('snap').disabled=true;
+  const n=+$('shots').value;if(photos.length>=n)photos=[];
+  while(stream&&photos.length<n){
+    for(let t=+$('timer').value;t&&stream;t--){$('count').textContent=t;await wait(1000)}
+    $('count').textContent='';if(!stream)break;
+    const v=$('video'),c=el('canvas',{width:v.videoWidth,height:v.videoHeight}),x=c.getContext('2d');
+    if(facing==='user'){x.translate(c.width,0);x.scale(-1,1)}x.drawImage(v,0,0);
+    photos.push(c);$('flash').className='';void $('flash').offsetWidth;$('flash').className='on';refresh();await wait(700);
+  }
+  busy=false;$('snap').disabled=!stream;
+};
+$('add').onchange=async e=>{
+  for(const f of e.target.files){if(photos.length>=4)break;
+    try{const im=el('img',{src:URL.createObjectURL(f)});await im.decode();const k=Math.min(1,1600/Math.max(im.width,im.height)),c=el('canvas',{width:im.width*k,height:im.height*k});c.getContext('2d').drawImage(im,0,0,c.width,c.height);photos.push(c);URL.revokeObjectURL(im.src)}catch{say('That file could not be opened. Try a JPEG or PNG.')}}
+  if(photos.length>+$('shots').value)$('shots').value=photos.length;e.target.value='';refresh();
+};
+$('clear').onclick=()=>{photos=[];past=[];future=[];edit={...base};sync()};
+
+// Music: loops are generated here, so no licensed recordings are involved
+const TUNES=[[262,330,392,494,440,392,330,294],[349,440,523,440,392,330,349,294],[392,392,494,587,659,587,494,440]];
+let ac,out,tape,loop,player,playing=false;
+function audio(){if(ac)return;ac=new AudioContext();out=ac.createGain();tape=ac.createMediaStreamDestination();out.connect(ac.destination);out.connect(tape);out.gain.value=$('vol').value}
+function stopMusic(){clearInterval(loop);player?.pause();playing=false;$('play').textContent='Play'}
+async function playMusic(){
+  audio();await ac.resume();playing=true;$('play').textContent='Pause';
+  if(player){try{await player.play()}catch{stopMusic();say('This audio file cannot be played. Try MP3 or M4A.')}return}
+  let i=0;const tick=()=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type='triangle';o.frequency.value=TUNES[$('track').value][i++%8];g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.6);o.connect(g).connect(out);o.start(t);o.stop(t+.65)};tick();loop=setInterval(tick,360);
+}
+$('play').onclick=()=>playing?stopMusic():playMusic();
+$('vol').oninput=()=>out&&(out.gain.value=$('vol').value);
+$('track').onchange=()=>{stopMusic();player=null;playMusic()};
+$('own').onchange=e=>{const f=e.target.files[0];if(!f)return;stopMusic();audio();player=new Audio(URL.createObjectURL(f));player.loop=true;ac.createMediaElementSource(player).connect(out);playMusic()};
+
+async function save(filename,data){
+  try{
+    if(downloads)await downloads.save({filename,data});
+    else{const a=el('a',{href:URL.createObjectURL(data),download:filename});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)}
+    say('Saved '+filename);return true;
+  }catch{say('Nothing was saved. Press the button to try again.');return false}
+}
+const blob=(c,type)=>new Promise(r=>c.toBlob(r,type,.95));
+function fit(W,H,src){const c=el('canvas',{width:W,height:H}),x=c.getContext('2d'),k=Math.min(W*.92/src.width,H*.88/src.height);x.fillStyle=$('color').value;x.fillRect(0,0,W,H);x.drawImage(src,(W-src.width*k)/2,(H-src.height*k)/2,src.width*k,src.height*k);return c}
+async function video(){
+  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)return say('This browser cannot make videos. Save the strip image instead.');
+  const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));if(!type)return say('This browser cannot make videos.');
+  say('Recording your slideshow…');audio();if(!playing)await playMusic();
+  const c=fit(720,1280,done[0]),rec=new MediaRecorder(new MediaStream([...c.captureStream(30).getTracks(),...tape.stream.getTracks()]),{mimeType:type}),parts=[];
+  rec.ondataavailable=e=>parts.push(e.data);const end=new Promise(r=>rec.onstop=r);rec.start();
+  for(const s of [...done,$('strip')]){const f=fit(720,1280,s);for(let t=0;t<20;t++){c.getContext('2d').drawImage(f,0,0);await wait(100)}}
+  rec.stop();await end;stopMusic();
+  const file=new Blob(parts,{type});
+  // a fresh click lets the save prompt open after recording
+  say('Video ready. ');$('note').append(el('button',{textContent:'Save video',onclick:()=>save('pocket-booth.'+type.slice(6),file)}));
+}
+document.querySelectorAll('[data-save]').forEach(b=>b.onclick=async()=>{
+  if(!done.length)return say('Take or add a photo first.');
+  const k=b.dataset.save,s=$('strip');b.disabled=true;
+  if(k==='video')await video();
+  else if(k==='photos'){for(let i=0;i<done.length;i++){if(!await save(`photo-${i+1}.jpg`,await blob(done[i],'image/jpeg')))break;await wait(600)}}
+  else if(k==='jpg')await save('photostrip.jpg',await blob(s,'image/jpeg'));
+  else await save(k==='story'?'story.png':'photostrip.png',await blob(k==='story'?fit(1080,1920,s):s));
+  b.disabled=false;
+});
+setTheme(0);sync();document.fonts.ready.then(draw);
+</script></body></html>
